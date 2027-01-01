@@ -471,7 +471,7 @@ func (p *Package) packProgram() error {
 	if err := p.writeBaseFilesToZip(writer); err != nil {
 		return err
 	}
-	scintilla_log.Info(p.Logger, "%q: The archive file is %q", p.Conf.PackedFile)
+	scintilla_log.Info(p.Logger, "%q: The archive file is %q", p.Dir, p.Conf.PackedFile)
 	return writer.Close()
 }
 
@@ -675,7 +675,7 @@ func (p *PackageEnv) UnpackDependencies() error {
 				scintilla_log.Info(p.Logger, "%q: Appended %q to the include directories list", p.MainPackage.Dir, finalInc)
 			}
 			p.MainPackage.Conf.LibraryDirs = append(p.MainPackage.Conf.LibraryDirs, dest)
-			scintilla_log.Info(p.Logger, "%q: Appended %q to the library directories list", dest)
+			scintilla_log.Info(p.Logger, "%q: Appended %q to the library directories list", p.MainPackage.Dir, dest)
 			// Check whether d.Conf.TargetFile is a valid library file, which means
 			// it has the "lib" prefix and ".a" suffix. Later, we cut these off to make it a
 			// linker flag in the main package configuration.
