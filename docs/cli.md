@@ -68,9 +68,10 @@ directories to the ZIP file.
 scintilla compiledb [package_dir]
 ```
 
-**Description**: This command runs the same operations as `build`. However, it generates a compilation
-database, relying on [Bear](https://github.com/rizsotto/bear) and temporarily setting the current working
-directory to the specified package directory (`package_dir`).
+**Description**: This command fetches and converts the source files into object files and generates a
+compilation database, which  is compatible with `clangd`, in the package's directory (https://clangd.llvm.org).
+This does not require a separate command-line utility to generate the compilation database and the command is
+portable.
 
 **Flags**:
 

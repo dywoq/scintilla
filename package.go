@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dywoq/scintilla/internal/compiledb"
 	scintilla_log "github.com/dywoq/scintilla/internal/log"
 
 	"github.com/BurntSushi/toml"
@@ -356,54 +357,59 @@ func (p *Package) Archive() error {
 	return nil
 }
 
-// GenerateCompilationDatabase is similar to [Package.Compile], but it inserts
-// `bear --` before `clang++` to generate a compilation database that works
-// with clangd.
+// GenerateCompilationDatabase iterates over the package's sources and generates
+// a compilation database element for each source. After this, it creates a
+// compile_commands.json file in the package's directory and writes the
+// compilation database elements to the file.
 //
-// Returns an error if invoking `bear` failed (prints its combined output into
-// the console on error).
+// Returns [PackageError] if:
 //
-// Returns [ErrInvalidPackageBuildMode] if [PackageBuildMode.Valid] returns
-// false.
+//   - creating compile_commands.json failed
+//   - [PackageBuildMode.Valid] returns false (with [ErrInvalidPackageBuildMode])
 func (p *Package) GenerateCompilationDatabase() error {
 	if !p.BuildMode.Valid() {
 		return &PackageError{
 			Err: ErrInvalidPackageBuildMode,
-			Src: PackageErrorSrcCompile,
-		}
-	}
-	if err := p.createObjsDir(); err != nil {
-		return &PackageError{
-			Src: PackageErrorSrcCompile,
-			Err: fmt.Errorf("failed to create objects directory: %v", err),
+			Src: PackageErrorSrcCompilationDatabase,
 		}
 	}
 	scintilla_log.Warn(p.Logger, "%q: Generating the compilation database", p.Dir)
 	baseArgs := p.baseCompileArgs(false)
+	d := &compiledb.Database{}
 	for _, src := range p.Conf.Sources {
-		finalSrc, objPath := p.convertSrcToObj(src, false)
-		fmt.Printf("objPath: %v\n", objPath)
-		finalArgs := slices.Concat([]string{"--", "clang++"}, baseArgs, []string{
+		finalSrc, objPath := p.convertSrcToObj(src, true)
+		finalArgs := slices.Concat(baseArgs, []string{
 			"-c",
 			"-o",
 			objPath,
 			finalSrc,
 		})
-		cmd := exec.Command(
-			"bear",
-			finalArgs...,
-		)
-		cmd.Dir = p.Dir
-		scintilla_log.Info(p.Logger, "%q: %s %s", p.Dir, cmd.Path, strings.Join(finalArgs, " "))
-		output, err := cmd.CombinedOutput()
+		finalArgs = slices.Concat([]string{"clang++"}, finalArgs)
+
+		var abs string
+		abs, err := filepath.Abs(p.Dir)
 		if err != nil {
-			fmt.Print(string(output))
-			return &PackageError{
-				Err: fmt.Errorf("generating compilation database failed: %v", err),
-				Src: PackageErrorSrcCompilationDatabase,
-			}
+			scintilla_log.Err(p.Logger, "%q: Failed to get the absolute path of the %q directory, fallbacking to %q", p.Dir, p.Dir, p.Dir)
+			abs = p.Dir
+		}
+
+		d.Elements = append(d.Elements, &compiledb.Element{
+			Dir:       abs,
+			Arguments: finalArgs,
+			File:      objPath,
+		})
+		scintilla_log.Info(p.Logger, "%q: Generated a compilation database element:\n\t- Source: %q\n\t- Object: %q\n\t- Arguments: %v", p.Dir, src, objPath, finalArgs)
+	}
+
+	err := compiledb.Gen(d, filepath.Join(p.Dir, "compile_commands.json"))
+	if err != nil {
+		return &PackageError{
+			Err: err,
+			Src: PackageErrorSrcCompilationDatabase,
 		}
 	}
+
+	scintilla_log.Info(p.Logger, "%q: Successfully generated a compilation database", p.Dir)
 	return nil
 }
 
